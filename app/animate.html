@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animate a logo</title>
+<style>
+:root { --bg: #121214; --panel: #1b1b1f; --panel2: #24242a; --line: #33333b; --text: #ececf1; --dim: #9a9aa6; --accent: #6c5ce7; --ok: #3ecf8e; --warn: #ffb020; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+header .spacer { flex: 1; }
+header a { color: var(--dim); text-decoration: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; }
+header a:hover { color: var(--text); border-color: #55555f; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 18px 60px; display: grid; gap: 22px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 10px; font-weight: 600; }
+h2 b { color: var(--text); margin-right: 6px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+.drop { display: grid; grid-template-columns: 220px 1fr; gap: 18px; align-items: center; }
+.zone { height: 160px; border: 2px dashed var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center;
+  text-align: center; color: var(--dim); cursor: pointer; background: repeating-conic-gradient(#1f1f24 0 25%, #18181c 0 50%) 0 0 / 18px 18px; overflow: hidden; }
+.zone.over { border-color: var(--accent); color: var(--text); }
+.zone img { max-width: 90%; max-height: 90%; }
+.hint { color: var(--dim); font-size: 13px; }
+.hint b { color: var(--text); font-weight: 600; }
+.linkbtn { background: none; border: none; color: #a99cff; padding: 0; cursor: pointer; text-decoration: underline; }
+.styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.style { position: relative; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; background: var(--panel2); }
+.style:hover { border-color: #55555f; }
+.style.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.style .name { font-weight: 600; }
+.style .stage { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+.style .look { font-size: 12.5px; color: #c4c4cc; margin-top: 6px; }
+.style .swatch { position: absolute; right: 12px; top: 13px; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #ffffff33; }
+.opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px 18px; }
+label.f { display: grid; gap: 5px; font-size: 12.5px; color: var(--dim); }
+input[type=text], select { width: 100%; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.row { display: flex; align-items: center; gap: 8px; color: var(--text); }
+input[type=color] { width: 38px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; }
+.go { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.go button { background: var(--accent); border: none; border-radius: 8px; padding: 11px 22px; font-weight: 600; cursor: pointer; color: #fff; }
+.go button:disabled { opacity: .45; cursor: default; }
+.bar { flex: 1; min-width: 220px; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; display: none; }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.msg { font-size: 13px; color: var(--dim); }
+.msg.err { color: #ff6b6b; white-space: pre-wrap; }
+.msg.ok { color: var(--ok); }
+.tools { display: none; border-color: var(--warn); color: var(--warn); font-size: 13px; }
+.tools code { color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <h1>✦ Animate a logo</h1>
+  <span class="hint">Runs on your computer. Nothing is uploaded anywhere.</span>
+  <span class="spacer"></span>
+  <a href="/app/">Review player →</a>
+</header>
+<main>
+  <div class="card tools" id="tools"></div>
+
+  <section class="card">
+    <h2><b>1</b>Your logo</h2>
+    <div class="drop">
+      <div class="zone" id="zone"><span>Drop your logo here<br>or click to choose</span></div>
+      <div class="hint">
+        <p><b>Best:</b> an SVG (vector) with the icon, the C or symbol, and each letter as separate shapes. Export it from Illustrator, Figma or Canva (Download → SVG). Text has to be outlined.</p>
+        <p><b>Only have a picture?</b> PNG or JPG works too: it gets traced into shapes first. A clean logo on a plain or transparent background traces best.</p>
+        <p>No logo handy? <button class="linkbtn" id="sample">Use the sample logo</button>.</p>
+      </div>
+    </div>
+    <input type="file" id="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp" hidden>
+  </section>
+
+  <section class="card">
+    <h2><b>2</b>Pick a style</h2>
+    <div class="styles" id="styles"></div>
+  </section>
+
+  <section class="card">
+    <h2><b>3</b>Make it yours</h2>
+    <div class="opts">
+      <label class="f">Tagline under the logo (optional)
+        <input type="text" id="tag" placeholder="e.g. made with care" maxlength="80">
+      </label>
+      <label class="f">Format
+        <select id="size">
+          <option value="16x9">16:9 · YouTube, end cards (1920×1080)</option>
+          <option value="9x16">9:16 · Reels, TikTok, Shorts (1080×1920)</option>
+          <option value="1x1">1:1 · square posts (1080×1080)</option>
+          <option value="4k">16:9 · 4K (3840×2160, slower)</option>
+        </select>
+      </label>
+      <label class="f">Background
+        <span class="row"><input type="checkbox" id="bgAuto" checked> the style's own <input type="color" id="bg" value="#101820" disabled></span>
+      </label>
+      <label class="f">Smoothness
+        <span class="row"><input type="checkbox" id="blur" checked> motion blur (smoother, about 4× slower)</span>
+      </label>
+      <label class="f">Project name (optional)
+        <input type="text" id="title" placeholder="e.g. Acme logo, ink">
+      </label>
+    </div>
+  </section>
+
+  <section class="go">
+    <button id="run" disabled>Animate it</button>
+    <div class="bar" id="bar"><i></i></div>
+    <span class="msg" id="msg">Add a logo to start.</span>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const SW = { ivory: "#F4F0E8", "light grey": "#e3e6ea", "deep blue": "#0b1820", black: "#000", "near-black": "#0e1011", "off-white": "#eef0f3", "flat colour": "#0b0b0b" };
+let STYLES = [], style = "ink", logoFile = null;
+
+fetch("/api/styles").then((r) => r.json()).then((d) => {
+  STYLES = d.styles;
+  $("styles").innerHTML = STYLES.map((s) => `<div class="style${s.id === style ? " on" : ""}" data-id="${s.id}">
+    <span class="swatch" style="background:${SW[s.stage] || "#333"}"></span>
+    <div class="name">${s.name}</div><div class="stage">${s.stage} stage · ${s.secs} s</div><div class="look">${s.look}</div></div>`).join("");
+  document.querySelectorAll(".style").forEach((el) => el.onclick = () => {
+    style = el.dataset.id;
+    document.querySelectorAll(".style").forEach((x) => x.classList.toggle("on", x === el));
+  });
+  const missing = Object.entries(d.tools).filter(([k, ok]) => !ok).map(([k]) => k);
+  if (missing.length) {
+    $("tools").style.display = "block";
+    $("tools").innerHTML = `Missing on this computer: <b>${missing.join(", ")}</b>. Run <code>python3 server.py doctor</code> in this folder for install links` +
+      (missing.length === 1 && missing[0] === "potrace" ? ". SVG logos still work; potrace is only needed for PNG/JPG." : ", or ask Claude: \"set up my logo animator\".");
+  }
+});
+
+function setLogo(file) {
+  if (!file) return;
+  if (!/\.(svg|png|jpe?g|webp)$/i.test(file.name)) { msg("Use an SVG, PNG or JPG file.", "err"); return; }
+  logoFile = file;
+  $("zone").innerHTML = `<img src="${URL.createObjectURL(file)}" alt="">`;
+  $("run").disabled = false;
+  msg(/\.svg$/i.test(file.name) ? `${file.name}: ready.` : `${file.name}: will be traced into shapes first.`);
+  if (!$("title").value) $("title").placeholder = file.name.replace(/\.[^.]+$/, "") + " " + style;
+}
+$("zone").onclick = () => $("file").click();
+$("file").onchange = (e) => setLogo(e.target.files[0]);
+["dragenter", "dragover"].forEach((ev) => $("zone").addEventListener(ev, (e) => { e.preventDefault(); $("zone").classList.add("over"); }));
+["dragleave", "drop"].forEach((ev) => $("zone").addEventListener(ev, (e) => { e.preventDefault(); $("zone").classList.remove("over"); }));
+$("zone").addEventListener("drop", (e) => setLogo(e.dataTransfer.files[0]));
+document.addEventListener("dragover", (e) => e.preventDefault());
+document.addEventListener("drop", (e) => { e.preventDefault(); if (e.dataTransfer.files[0]) setLogo(e.dataTransfer.files[0]); });
+$("sample").onclick = async () => {
+  const blob = await fetch("/demo-preview").then((r) => r.blob());
+  setLogo(new File([blob], "sample-logo.svg", { type: "image/svg+xml" }));
+};
+$("bgAuto").onchange = () => { $("bg").disabled = $("bgAuto").checked; };
+
+function msg(t, cls = "") { $("msg").textContent = t; $("msg").className = "msg " + cls; }
+
+$("run").onclick = async () => {
+  if (!logoFile) return;
+  $("run").disabled = true; $("bar").style.display = "block"; $("bar").firstElementChild.style.width = "2%";
+  const q = new URLSearchParams({ filename: logoFile.name, style, tag: $("tag").value.trim(), size: $("size").value,
+    title: $("title").value.trim() || `${logoFile.name.replace(/\.[^.]+$/, "")} ${style}`, shutter: $("blur").checked ? 4 : 1 });
+  if (!$("bgAuto").checked) q.set("bg", $("bg").value);
+  msg("Uploading to the local animator…");
+  let r;
+  try { r = await fetch("/api/animate?" + q, { method: "POST", body: logoFile }).then((x) => x.json()); }
+  catch (e) { return fail("Could not reach the local server. Is the black terminal window still open?"); }
+  if (!r.ok) return fail(r.error || "Something went wrong.");
+  const t0 = Date.now();
+  const poll = async () => {
+    const j = await fetch("/api/jobs/" + r.job).then((x) => x.json()).catch(() => null);
+    if (!j) return setTimeout(poll, 1000);
+    if (j.state === "error") return fail(j.error);
+    const p = j.state === "done" ? 1 : Math.max(0.02, (j.progress || 0) * 0.95);
+    $("bar").firstElementChild.style.width = (p * 100).toFixed(1) + "%";
+    if (j.state === "done") {
+      msg(`Done in ${Math.round((Date.now() - t0) / 1000)} s. Opening it in the review player…`, "ok");
+      return setTimeout(() => location.href = "/app/?p=" + encodeURIComponent(j.project), 900);
+    }
+    msg(`${j.step}${j.progress ? ` · ${Math.round(j.progress * 100)}%` : ""}`);
+    setTimeout(poll, 700);
+  };
+  poll();
+};
+function fail(t) { msg(t, "err"); $("run").disabled = false; $("bar").style.display = "none"; }
+</script>
+</body>
+</html>

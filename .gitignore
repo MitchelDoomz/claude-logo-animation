@@ -1,0 +1,9 @@
+# your own projects and logos stay on your machine
+projects/*
+!projects/.gitkeep
+config.json
+*.tmp
+.DS_Store
+._*
+__pycache__/
+node_modules/

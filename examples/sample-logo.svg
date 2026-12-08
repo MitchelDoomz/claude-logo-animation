@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <!-- Sample logo for testing (a made-up brand, "LUNEM", free to use). Icon = a disc with a spark;
+       wordmark = five letters, each its own shape so they animate one by one. -->
+  <circle id="disc" cx="200" cy="140" r="110" fill="#0F6E78"/>
+  <path id="spark" d="M200 72 Q209 131 268 140 Q209 149 200 208 Q191 149 132 140 Q191 131 200 72 Z" fill="#FFFFFF"/>
+  <g fill="#12303A" transform="translate(55 300)">
+    <path d="M0 0 h12 v48 h30 v12 h-42 z"/>
+    <path d="M56 0 h12 v40 q0 8 9 8 h6 q9 0 9 -8 v-40 h12 v42 q0 18 -18 18 h-12 q-18 0 -18 -18 z"/>
+    <path d="M118 60 v-60 h12 l26 38 v-38 h12 v60 h-12 l-26 -38 v38 z"/>
+    <path d="M182 0 h40 v12 h-28 v12 h24 v12 h-24 v12 h28 v12 h-40 z"/>
+    <path d="M236 60 v-60 h12 l15 24 l15 -24 h12 v60 h-12 v-38 l-15 24 l-15 -24 v38 z"/>
+  </g>
+</svg>

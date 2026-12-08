@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logo Animation Review</title>
+<style>
+:root {
+  --bg: #121214; --panel: #1b1b1f; --panel2: #24242a; --line: #33333b;
+  --text: #ececf1; --dim: #9a9aa6; --accent: #6c5ce7; --note: #ffb020; --sel: #39a0ff;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
+button { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover { border-color: #55555f; }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.app { display: grid; grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; height: 100vh; }
+header { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
+header h1 { font-size: 14px; margin: 0 12px 0 0; font-weight: 600; }
+header .spacer { flex: 1; }
+#animateLogo { background: var(--accent); border-radius: 6px; padding: 5px 10px; color: #fff; text-decoration: none; font-weight: 600; }
+.status { color: var(--dim); font-size: 12px; }
+.status.warn { color: var(--note); }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px; gap: 10px; }
+.viewer { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.stage-wrap { position: relative; width: 100%; max-height: 100%; aspect-ratio: var(--ar, 16 / 9); background: #000; overflow: hidden; overflow: clip; border-radius: 4px; }
+.stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.stage video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+.overlay { position: absolute; inset: 0; }
+.safe { position: absolute; left: 5%; top: 5%; right: 5%; bottom: 5%; border: 2px dashed rgba(255,255,255,.35); pointer-events: none; display: none; }
+.edit .safe { display: block; }
+
+/* text layers */
+.layer { position: absolute; width: 0; height: 0; }
+.layer.sel { z-index: 10; } /* selected text always on top so its handles get the clicks */
+.box { position: absolute; left: 0; top: 0; white-space: pre; line-height: 1; font-synthesis: style;
+  -webkit-user-select: none; user-select: none; -webkit-user-drag: none; touch-action: none; }
+.edit .overlay, .edit .box * { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; touch-action: none; }
+.h { touch-action: none; }
+.edit .box { cursor: move; }
+.edit .box:hover { outline: 2px solid rgba(57,160,255,.5); }
+.box.selected { outline: 2px solid var(--sel) !important; }
+.box.typing { cursor: text; outline: 2px solid var(--note) !important; }
+.edit .box .txt[contenteditable="true"] { -webkit-user-select: text; user-select: text; cursor: text; outline: none; caret-color: var(--note); }
+.h { position: absolute; z-index: 2; width: 22px; height: 22px; background: #fff; border: 3px solid var(--sel); border-radius: 3px; display: none; }
+.box.selected .h { display: block; }
+.h.nw { left: -12px; top: -12px; cursor: nwse-resize; } .h.ne { right: -12px; top: -12px; cursor: nesw-resize; }
+.h.sw { left: -12px; bottom: -12px; cursor: nesw-resize; } .h.se { right: -12px; bottom: -12px; cursor: nwse-resize; }
+.h.w { left: -12px; top: calc(50% - 11px); cursor: ew-resize; } .h.e { right: -12px; top: calc(50% - 11px); cursor: ew-resize; }
+.h.n { top: -12px; left: calc(50% - 11px); cursor: ns-resize; } .h.s { bottom: -12px; left: calc(50% - 11px); cursor: ns-resize; }
+.h.rot { top: -70px; left: calc(50% - 11px); border-radius: 50%; cursor: grab; }
+.h.rot::after { content: ""; position: absolute; left: 7px; top: 19px; width: 2px; height: 36px; background: var(--sel); }
+
+/* note pins on the frame */
+.pin { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: var(--note); color: #000;
+  font: 700 22px/44px sans-serif; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.5); pointer-events: auto; cursor: pointer; }
+.pin.pending { background: #fff; border: 4px solid var(--note); line-height: 36px; }
+
+/* transport + timeline */
+.transport { display: flex; align-items: center; gap: 8px; }
+.tc { font: 600 15px ui-monospace, Menlo, monospace; min-width: 210px; }
+.tc small { color: var(--dim); font-weight: 400; }
+.timeline { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 0; user-select: none; cursor: pointer; }
+.row { position: relative; height: 22px; margin: 2px 0; }
+.row .lbl { position: absolute; left: 6px; top: 3px; font-size: 10px; color: var(--dim); z-index: 2; pointer-events: none; }
+.track { position: absolute; left: 70px; right: 10px; top: 0; bottom: 0; }
+.seg { position: absolute; top: 0; bottom: 0; border-radius: 3px; font-size: 10px; padding: 4px 4px; overflow: hidden; white-space: nowrap; color: #fff; }
+.shots .seg { background: #3a2a33; border: 1px solid #5a3a48; }
+.shots .seg:nth-child(odd) { background: #45303b; }
+.texts .seg { background: #2a3550; border: 1px solid #3f5a8a; height: 18px; top: 2px; cursor: pointer; }
+.texts .seg.selected { background: var(--sel); }
+.notes-row .mk { position: absolute; top: 2px; width: 10px; height: 18px; margin-left: -5px; background: var(--note); border-radius: 2px; cursor: pointer; }
+.notes-row .mk.resolved { background: #4c4c55; }
+.beats .tick { position: absolute; top: 6px; bottom: 6px; width: 1px; background: #3a3a44; }
+.beats .tick.bar { background: #6a6a78; top: 2px; bottom: 2px; }
+.playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; z-index: 5; }
+
+/* side panel */
+aside { border-left: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px; color: var(--dim); }
+.tabs button.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); background: none; }
+.pane { flex: 1; overflow: auto; padding: 12px; display: none; }
+.pane.on { display: block; }
+.compose { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--panel2); margin-bottom: 12px; }
+.compose .at { font: 600 12px ui-monospace, Menlo, monospace; color: var(--note); margin-bottom: 6px; display: flex; justify-content: space-between; }
+textarea { width: 100%; min-height: 64px; resize: vertical; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.hint { color: var(--dim); font-size: 11px; margin: 6px 0; }
+.note { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; cursor: pointer; }
+.note:hover { border-color: #55555f; }
+.note.resolved { opacity: .5; }
+.note .meta { display: flex; gap: 8px; align-items: center; font-size: 11px; color: var(--dim); }
+.note .meta b { color: var(--note); font-family: ui-monospace, Menlo, monospace; }
+.note .body { margin-top: 4px; white-space: pre-wrap; }
+.note .actions { margin-left: auto; display: flex; gap: 4px; }
+.note .actions button { padding: 1px 6px; font-size: 11px; }
+.field { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 6px; margin: 6px 0; }
+.field label { color: var(--dim); font-size: 12px; }
+.field input, .field select { background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 4px 6px; width: 100%; }
+.field input[type=color] { padding: 0; height: 26px; }
+.group { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+.group h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
+.layer-list button { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+.layer-list button.selected { border-color: var(--sel); }
+.empty { color: var(--dim); text-align: center; padding: 20px 0; }
+.row.off { display: none; }
+#drop { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; background: rgba(18,18,20,.85); border: 3px dashed var(--accent); font-size: 22px; }
+#drop.on { display: flex; }
+#busy { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; background: rgba(18,18,20,.8); font-size: 18px; }
+#busy.on { display: flex; }
+.welcome { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--dim); text-align: center; }
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px; min-width: 320px; }
+dialog::backdrop { background: rgba(0,0,0,.6); }
+dialog h2 { margin: 0 0 10px; font-size: 15px; }
+.danger { color: #ff6b6b; }
+kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>CH Review Player</h1>
+    <select id="project" title="Switch project"></select>
+    <a id="animateLogo" href="/app/animate.html" title="Animate a logo (SVG, PNG or JPG) and open the result here for notes">✦ Animate a logo</a>
+    <button id="newProject" title="Import a video as a new project (or drop a video file on the window)">＋ New project</button>
+    <button id="settingsBtn" title="Frame rate, music BPM, title">Settings</button>
+    <input id="fileIn" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" hidden>
+    <span style="width:12px"></span>
+    <button id="modeReview" class="on" title="Leave timestamped notes">Notes</button>
+    <button id="modeEdit" title="Click text on the frame to move, resize, rotate, stretch">Edit text</button>
+    <span class="spacer"></span>
+    <span id="status" class="status">Loading…</span>
+    <button id="undo" title="Undo text change (⌘Z)">Undo</button>
+    <button id="save" title="Save text changes (⌘S / Ctrl+S)">Save text</button>
+  </header>
+
+  <section class="main">
+    <div class="viewer" style="position:relative">
+      <div class="welcome" id="welcome" style="display:none">
+        <div style="font-size:18px;color:var(--text)">No project yet</div>
+        <div>Drop a video file anywhere on this window, or</div>
+        <button class="on" onclick="document.getElementById('fileIn').click()">＋ Import a video</button>
+      </div>
+      <div class="stage-wrap" id="wrap">
+        <div class="stage" id="stage">
+          <video id="video" playsinline preload="auto"></video>
+          <div id="flash" style="position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none"></div>
+          <div class="overlay" id="overlay"></div>
+          <div class="safe"></div>
+          <div class="overlay" id="pins" style="pointer-events:none"></div>
+        </div>
+      </div>
+    </div>
+    <div class="transport">
+      <button id="prev" title="Back 1 frame (←)">◀︎|</button>
+      <button id="play" title="Play / pause (space)">▶︎</button>
+      <button id="next" title="Forward 1 frame (→)">|▶︎</button>
+      <button id="loop" class="on" title="Loop">Loop</button>
+      <span class="tc" id="tc">00:00:00 <small>f0 · 0.000s</small></span>
+      <span class="status" id="shotName"></span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="hint"><kbd>space</kbd> play · <kbd>←</kbd><kbd>→</kbd> frame · <kbd>⇧</kbd>+arrow 1s · <kbd>C</kbd> note</span>
+    </div>
+    <div class="timeline" id="timeline">
+      <div class="row beats off"><span class="lbl">beats</span><div class="track" id="beatTrack"></div></div>
+      <div class="row shots off"><span class="lbl">shots</span><div class="track" id="shotTrack"></div></div>
+      <div class="row texts"><span class="lbl">text</span><div class="track" id="textTrack"></div></div>
+      <div class="row" id="scrubRow" style="height:0;margin:0"><div class="track" id="scrubTrack"></div></div>
+      <div class="row notes-row"><span class="lbl">notes</span><div class="track" id="noteTrack"></div></div>
+      <div class="track" style="top:0;bottom:0;position:absolute;pointer-events:none"><div class="playhead" id="playhead"></div></div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="tabs">
+      <button id="tabNotes" class="on">Notes <span id="noteCount"></span></button>
+      <button id="tabText">Text inspector</button>
+      <a href="gallery.html" target="_blank" style="align-self:center;padding:0 10px;color:var(--dim);font-size:12px;text-decoration:none">Presets ↗</a>
+    </div>
+    <div class="pane on" id="paneNotes">
+      <div class="compose">
+        <div class="at"><span id="composeAt">@ 00:00:00</span><span id="composePin" class="hint" style="margin:0"></span></div>
+        <textarea id="noteText" placeholder="Pause, then type your note for this exact frame…"></textarea>
+        <div class="hint">Optional: while paused, click on the frame to pin a spot. <kbd>⌘</kbd><kbd>Enter</kbd> to add.</div>
+        <button id="addNote" class="on">Add note</button>
+        <button id="clearPin">Clear pin</button>
+        <div class="field" style="margin-top:8px"><label>Your name</label><input id="author" placeholder="Reviewer"></div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:10px">
+        <button id="copyNotes" title="Copy all notes as text, ready to paste into an email, a doc or an AI chat">Copy notes</button>
+        <button id="downloadNotes" title="Download notes.json">Download</button>
+      </div>
+      <div id="noteList"></div>
+    </div>
+    <div class="pane" id="paneText">
+      <button id="addText" class="on" style="margin-bottom:8px">＋ Add text here</button>
+      <div class="hint">Switch to <b>Edit text</b>, pause, and click a text on the frame. Drag to move · corners = resize · side handles = stretch · round handle = rotate (<kbd>⇧</kbd> snaps 15°) · double-click = edit words.</div>
+      <div id="inspector"></div>
+      <div class="group"><h3>All text layers</h3><div class="layer-list" id="layerList"></div></div>
+    </div>
+  </aside>
+</div>
+
+<div id="drop">Drop the video to start a new project</div>
+<div id="busy"><span id="busyText">Importing…</span></div>
+<dialog id="settings">
+  <h2>Project settings</h2>
+  <div class="field"><label>Title</label><input id="setTitle"></div>
+  <div class="field"><label>Frame rate</label><select id="setFps">
+    <option value="23.976">23.976</option><option value="24">24</option><option value="25">25</option><option value="29.97">29.97</option>
+    <option value="30">30</option><option value="50">50</option><option value="59.94">59.94</option><option value="60">60</option></select></div>
+  <div class="field"><label>Music BPM</label><input id="setBpm" type="number" step="0.01" placeholder="optional: shows a beat grid + snap"></div>
+  <div class="field"><label>First beat (s)</label><input id="setBeat0" type="number" step="0.001" placeholder="0"></div>
+  <div class="hint">Frame rate should match your video, so frame numbers and timecodes in notes are exact.</div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button id="setCancel">Cancel</button><button id="setSave" class="on">Save</button></div>
+</dialog>
+<script src="textfx.js"></script>
+<script>
+// Set per project once the video loads (see load()).
+let FPS = 30, W = 1920, H = 1080, DUR = 1, FRAMES = 30, BEAT = null, BEAT0 = 0;
+let PROJECT = null, project = {};
+const $ = (id) => document.getElementById(id);
+const video = $("video"), stage = $("stage"), wrap = $("wrap"), overlay = $("overlay");
+
+let doc = { layers: [] }, notes = [];
+
+// Fonts you can pick per text layer. All files are in fonts/ (SIL Open Font License, see fonts/licenses/).
+const FONTS = [
+  { family: "Cormorant", label: "Cormorant (serif)", file: "fonts/Cormorant[wght].ttf", w: [300, 700] },
+  { family: "InterVar", label: "Inter (sans)", file: "fonts/Inter[opsz,wght].ttf", w: [100, 900] },
+  { family: "Montserrat", label: "Montserrat ExtraBold", file: "fonts/Montserrat-ExtraBold.ttf", w: [800, 800] },
+  { family: "Montserrat Var", label: "Montserrat (all weights)", file: "fonts/Montserrat[wght].ttf", italic: "fonts/Montserrat-Italic[wght].ttf", w: [100, 900] },
+  { family: "Playfair Display", label: "Playfair Display (serif)", file: "fonts/PlayfairDisplay[wght].ttf", w: [400, 900] },
+  { family: "DM Serif Display", label: "DM Serif Display (serif)", file: "fonts/DMSerifDisplay-Regular.ttf", w: [400, 400] },
+  { family: "Space Grotesk", label: "Space Grotesk (sans)", file: "fonts/SpaceGrotesk[wght].ttf", w: [300, 700] },
+  { family: "Oswald", label: "Oswald (condensed)", file: "fonts/Oswald[wght].ttf", w: [200, 700] },
+  { family: "Bebas Neue", label: "Bebas Neue (tall caps)", file: "fonts/BebasNeue-Regular.ttf", w: [400, 400] },
+  { family: "Anton", label: "Anton (heavy condensed)", file: "fonts/Anton-Regular.ttf", w: [400, 400] },
+  { family: "Archivo Black", label: "Archivo Black (heavy)", file: "fonts/ArchivoBlack-Regular.ttf", w: [400, 400] },
+  { family: "Dancing Script", label: "Dancing Script (script)", file: "fonts/DancingScript[wght].ttf", w: [400, 700] },
+];
+const fontOf = (fam) => FONTS.find((x) => x.family === fam);
+const fontLoads = {};
+function loadFont(fam) {
+  const F = fontOf(fam); if (!F) return Promise.resolve();
+  if (!fontLoads[fam]) {
+    const faces = [new FontFace(F.family, `url("../${F.file}")`, { weight: `${F.w[0]} ${F.w[1]}` })];
+    if (F.italic) faces.push(new FontFace(F.family, `url("../${F.italic}")`, { weight: `${F.w[0]} ${F.w[1]}`, style: "italic" }));
+    fontLoads[fam] = Promise.all(faces.map((f) => f.load().then((ff) => document.fonts.add(ff))))
+      .catch(() => alert(`Font failed to load: ${F.label}`));
+  }
+  return fontLoads[fam];
+}
+
+let mode = "review", selected = null, dirty = false, history = [];
+let pendingPin = null, composeFrame = 0;
+
+// ---------- helpers ----------
+const frameOf = (t) => Math.min(FRAMES - 1, Math.max(0, Math.floor(t * FPS + 1e-4)));
+const tc = (f) => { // HH:MM:SS:FF
+  const fps = Math.round(FPS), s = Math.floor(f / fps), p2 = (n) => String(n).padStart(2, "0");
+  return `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}:${p2(f % fps)}`;
+};
+const pct = (t) => `${(t / DUR) * 100}%`;
+const r2 = (n) => Math.round(n * 100) / 100;
+const shots = () => project.shots || []; // optional [{ name, in_s, out_s }] in project.json
+const shotAt = (t) => shots().find((s) => t >= s.in_s && t < s.out_s) || null;
+const alignOf = (L) => /^right/.test(L.position.anchor) ? "right" : /^cent/.test(L.position.anchor) ? "center" : "left";
+const ox = { left: 0, center: 50, right: 100 };
+const tf = (L) => Object.assign({ rotate_deg: 0, scale_x: 1, scale_y: 1, skew_x_deg: 0 }, L.transform || {});
+function status(msg, warn) { const el = $("status"); el.textContent = msg; el.className = "status" + (warn ? " warn" : ""); }
+function setDirty(v) { dirty = v; $("save").classList.toggle("on", v); if (v) status("Unsaved text changes", true); }
+const api = (kind) => `/api/p/${PROJECT}/${kind}`;
+const postJSON = (url, data) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+function snapshot() { history.push(JSON.stringify(doc.layers)); if (history.length > 100) history.shift(); }
+
+// ---------- load ----------
+async function load() {
+  const list = await fetch("/api/projects").then((r) => r.json());
+  const want = new URLSearchParams(location.search).get("p");
+  $("project").innerHTML = list.map((p) => `<option value="${p.name}">${p.title.replace(/</g, "&lt;")}</option>`).join("");
+  if (!list.length) { $("welcome").style.display = ""; $("wrap").style.display = "none"; status("Import a video to begin"); return; }
+  const recent = [...list].sort((a, b) => b.modified - a.modified)[0].name;
+  PROJECT = list.some((p) => p.name === want) ? want : recent;
+  $("project").value = PROJECT;
+  const [p, t, n] = await Promise.all([fetch(api("project")).then((r) => r.json()), fetch(api("text_layers")).then((r) => r.json()), fetch(api("notes")).then((r) => r.json())]);
+  project = p; doc = t.layers ? t : { layers: [] }; notes = n || [];
+  doc.layers.forEach((L) => TextFX.normalize(L));
+  applySettings();
+  await Promise.all(doc.layers.map((L) => loadFont(L.font.family)));
+  status("Loading video…");
+  video.src = `/projects/${PROJECT}/${encodeURIComponent(project.video)}`; // streamed with HTTP range requests
+  await new Promise((res, rej) => { video.addEventListener("loadedmetadata", res, { once: true }); video.addEventListener("error", () => rej(new Error("this browser can't play the video (try an H.264 .mp4)")), { once: true }); });
+  W = video.videoWidth || 1920; H = video.videoHeight || 1080; DUR = video.duration;
+  FRAMES = Math.max(1, Math.round(DUR * FPS));
+  stage.style.width = W + "px"; stage.style.height = H + "px"; wrap.style.setProperty("--ar", `${W} / ${H}`);
+  document.title = `${project.title || PROJECT} · CH Review Player`;
+  buildTimeline(); renderLayers(); renderNotes(); renderInspector();
+  const cfg = await fetch("/api/config").then((r) => r.json()).catch(() => ({}));
+  $("author").value = localStorage.getItem("vrp-author") || cfg.author || "";
+  fit(); tick();
+  status(`${project.title || PROJECT} · ${W}×${H} · ${FPS} fps`);
+}
+function applySettings() {
+  FPS = Number(project.fps) || 30;
+  BEAT = project.bpm ? 60 / Number(project.bpm) : null; BEAT0 = Number(project.beat0_s) || 0;
+}
+
+// ---------- layout ----------
+let scale = 1;
+function fit() {
+  const vw = $("wrap").parentElement.clientWidth, vh = $("wrap").parentElement.clientHeight;
+  const w = Math.min(vw, vh * W / H);
+  wrap.style.width = w + "px";
+  scale = w / W;
+  stage.style.transform = `scale(${scale})`;
+}
+addEventListener("resize", fit);
+wrap.addEventListener("scroll", () => { wrap.scrollTop = wrap.scrollLeft = 0; }); // the frame must never scroll
+const toStage = (e) => { const r = wrap.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
+
+// ---------- timeline ----------
+function buildTimeline() {
+  const beatTrack = $("beatTrack"); beatTrack.innerHTML = "";
+  document.querySelector(".row.beats").classList.toggle("off", !BEAT);
+  if (BEAT) for (let i = 0; BEAT0 + i * BEAT <= DUR; i++) {
+    const d = document.createElement("div"); d.className = "tick" + (i % 4 === 0 ? " bar" : "");
+    d.style.left = pct(BEAT0 + i * BEAT); beatTrack.appendChild(d);
+  }
+  document.querySelector(".row.shots").classList.toggle("off", !shots().length);
+  $("shotTrack").innerHTML = shots().map((s, i) =>
+    `<div class="seg" style="left:${pct(s.in_s)};width:calc(${pct(s.out_s - s.in_s)} - 2px)" title="${s.name}">${i + 1} ${s.name}</div>`).join("");
+  renderTextTrack();
+}
+function renderTextTrack() {
+  // stack overlapping layers into lanes so every bar stays clickable
+  const laneEnd = [];
+  const html = [...doc.layers].sort((a, b) => a.start_s - b.start_s).map((L) => {
+    let lane = laneEnd.findIndex((e) => e <= L.start_s); if (lane < 0) lane = laneEnd.length;
+    laneEnd[lane] = L.end_s;
+    return `<div class="seg ${selected === L.id ? "selected" : ""}" data-id="${L.id}" style="left:${pct(L.start_s)};width:${pct(L.end_s - L.start_s)};top:${2 + lane * 21}px" title="${L.id}: ${L.text}">${L.text}</div>`;
+  }).join("");
+  $("textTrack").innerHTML = html;
+  $("textTrack").parentElement.style.height = Math.max(1, laneEnd.length) * 21 + 2 + "px";
+}
+function renderNoteTrack() {
+  $("noteTrack").innerHTML = notes.map((n) =>
+    `<div class="mk ${n.resolved ? "resolved" : ""}" data-note="${n.id}" style="left:${pct((n.frame + 0.5) / FPS)}" title="${tc(n.frame)} ${n.text.replace(/"/g, "&quot;")}"></div>`).join("");
+}
+let scrubbing = false;
+function scrubTo(e) {
+  const r = $("scrubTrack").getBoundingClientRect();
+  const t = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * DUR;
+  seekFrame(frameOf(t));
+}
+$("timeline").addEventListener("pointerdown", (e) => {
+  const seg = e.target.closest(".texts .seg"), mk = e.target.closest(".mk");
+  if (mk) { const n = notes.find((x) => x.id === mk.dataset.note); seekFrame(n.frame); focusNote(n.id); return; }
+  if (seg) { select(seg.dataset.id); seekFrame(doc.layers.find((L) => L.id === seg.dataset.id).start_frame + 4); return; }
+  scrubbing = true; video.pause(); scrubTo(e); $("timeline").setPointerCapture(e.pointerId);
+});
+$("timeline").addEventListener("pointermove", (e) => scrubbing && scrubTo(e));
+$("timeline").addEventListener("pointerup", () => (scrubbing = false));
+
+// ---------- transport ----------
+function seekFrame(f) { f = Math.max(0, Math.min(FRAMES - 1, f)); video.currentTime = (f + 0.5) / FPS; }
+function curFrame() { return frameOf(video.currentTime); }
+function togglePlay() { video.paused ? video.play() : video.pause(); }
+$("play").onclick = togglePlay;
+$("prev").onclick = () => { video.pause(); seekFrame(curFrame() - 1); };
+$("next").onclick = () => { video.pause(); seekFrame(curFrame() + 1); };
+$("loop").onclick = () => { video.loop = !video.loop; $("loop").classList.toggle("on", video.loop); };
+video.loop = true;
+video.addEventListener("play", () => ($("play").textContent = "❚❚"));
+video.addEventListener("pause", () => { $("play").textContent = "▶︎"; composeFrame = curFrame(); updateCompose(); });
+
+addEventListener("keydown", (e) => {
+  const typing = e.target.matches("textarea, input, select, [contenteditable=true]");
+  if ((e.metaKey || e.ctrlKey) && e.key === "z" && !typing) { e.preventDefault(); undo(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key === "s") { e.preventDefault(); saveText(); return; }
+  if (typingBox) return;
+  if (typing) {
+    if (e.target.id === "noteText" && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addNote(); }
+    if (e.key === "Escape") e.target.blur();
+    return;
+  }
+  if (e.key === " ") { e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); video.pause(); seekFrame(curFrame() - (e.shiftKey ? FPS : 1)); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); video.pause(); seekFrame(curFrame() + (e.shiftKey ? FPS : 1)); }
+  else if (e.key.toLowerCase() === "c") { e.preventDefault(); video.pause(); setTab("notes"); $("noteText").focus(); }
+  else if (e.key === "Escape") { select(null); }
+  else if (e.key === "Delete" || e.key === "Backspace") { /* never delete layers by key */ }
+});
+
+// ---------- frame loop ----------
+function tick() {
+  const t = video.currentTime, f = curFrame();
+  $("tc").innerHTML = `${tc(f)} <small>f${f} · ${t.toFixed(3)}s${BEAT ? ` · beat ${((t - BEAT0) / BEAT).toFixed(2)}` : ""}</small>`;
+  const s = shotAt(t); $("shotName").textContent = s ? s.name : "";
+  $("playhead").style.left = pct(t);
+  if (!video.paused) composeFrame = f;
+  updateLayerVisibility(t, f);
+  renderPins(f);
+  requestAnimationFrame(tick);
+}
+
+// ---------- text layers ----------
+function renderLayers() {
+  overlay.innerHTML = "";
+  for (const L of doc.layers) {
+    const el = document.createElement("div"); el.className = "layer"; el.dataset.id = L.id;
+    const box = document.createElement("div"); box.className = "box";
+    box.innerHTML = `<span class="txt"></span>` + ["nw", "ne", "sw", "se", "n", "s", "w", "e", "rot"].map((h) => `<div class="h ${h}" data-h="${h}"></div>`).join("");
+    el.appendChild(box); overlay.appendChild(el);
+    styleLayer(L);
+  }
+}
+function styleLayer(L) {
+  const el = overlay.querySelector(`.layer[data-id="${L.id}"]`); if (!el) return;
+  const box = el.firstChild, txt = box.querySelector(".txt");
+  if (txt.getAttribute("contenteditable") !== "true") txt.textContent = L.text;
+  el.style.left = L.position.x_px + "px"; el.style.top = L.position.y_px + "px";
+  const F = L.font;
+  Object.assign(box.style, {
+    fontFamily: `"${F.family}"`, fontWeight: F.weight, fontStyle: F.style, fontSize: F.size_px + "px",
+    color: L.fill, letterSpacing: (L.letter_spacing_px || 0) + "px",
+    webkitTextStroke: L.stroke ? `${L.stroke_width_px}px ${L.stroke}` : "",
+    textShadow: L.shadow ? `${L.shadow.dx}px ${L.shadow.dy}px ${L.shadow.blur}px ${L.shadow.color}` : "none",
+    transformOrigin: `${ox[alignOf(L)]}% 50%`,
+  });
+  box.classList.toggle("selected", selected === L.id);
+  el.classList.toggle("sel", selected === L.id);
+}
+function updateLayerVisibility(t, f) {
+  let flash = false, shake = null;
+  for (const L of doc.layers) {
+    const el = overlay.querySelector(`.layer[data-id="${L.id}"]`); if (!el) continue;
+    const box = el.firstChild;
+    const on = f >= L.start_frame && f < L.end_frame_exclusive;
+    const keep = mode === "edit" && selected === L.id; // keep the selected layer visible while editing
+    el.style.display = on || keep ? "" : "none";
+    if (!on && !keep) continue;
+    const T = tf(L), base = `translate(-${ox[alignOf(L)]}%, -50%)`;
+    if (box === typingBox) { box.style.opacity = 1; box.style.transform = `${base} rotate(${T.rotate_deg}deg) skewX(${T.skew_x_deg}deg) scale(${T.scale_x}, ${T.scale_y})`; continue; }
+    el._fx = el._fx || { box, txt: box.querySelector(".txt") };
+    const r = TextFX.render(L, el._fx, t, { fps: FPS, static: !on });
+    box.style.opacity = on ? r.op : 0.5;
+    box.style.transform = `${base} translate(${r.dx}px, ${r.dy}px) rotate(${T.rotate_deg}deg) skewX(${T.skew_x_deg}deg) scale(${T.scale_x * r.sx}, ${T.scale_y * r.sy})`;
+    if (r.flash) flash = true;
+    if (r.shake) shake = r.shake;
+  }
+  $("flash").style.opacity = flash ? 1 : 0;
+  video.style.transform = shake ? `translate(${shake.x}px, ${shake.y}px) scale(1.03)` : "";
+}
+function select(id) {
+  selected = id;
+  overlay.querySelectorAll(".box").forEach((b) => b.classList.toggle("selected", b.parentElement.dataset.id === id));
+  overlay.querySelectorAll(".layer").forEach((l) => l.classList.toggle("sel", l.dataset.id === id));
+  if (id && mode !== "edit") setMode("edit");
+  renderTextTrack(); renderInspector();
+  if (id) setTab("text");
+}
+
+// free transform drag
+// Listeners sit on window (not pointer capture) and every native drag/select is blocked,
+// so Safari + trackpads can't cancel the gesture.
+let drag = null, typingBox = null;
+const boxAt = (e) => e.target.closest?.(".box");
+overlay.addEventListener("dragstart", (e) => e.preventDefault());
+overlay.addEventListener("selectstart", (e) => { if (!e.target.closest?.('[contenteditable="true"]')) e.preventDefault(); });
+overlay.addEventListener("pointerdown", (e) => {
+  if (mode !== "edit" || e.button !== 0) return;
+  const box = boxAt(e); if (!box) { if (typingBox) commitTyping(); else select(null); return; }
+  if (box === typingBox) return; // clicks inside the word being typed place the caret
+  if (typingBox) commitTyping();
+  e.preventDefault(); e.stopPropagation(); video.pause();
+  const id = box.parentElement.dataset.id; if (selected !== id) select(id);
+  const L = doc.layers.find((x) => x.id === id);
+  const p = toStage(e);
+  drag = { L, h: e.target.dataset?.h || "move", p0: p, o: { x: L.position.x_px, y: L.position.y_px },
+    size0: L.font.size_px, T0: tf(L), pos0: { ...L.position }, moved: false, before: JSON.stringify(doc.layers) };
+  document.body.style.cursor = getComputedStyle(e.target).cursor;
+});
+overlay.addEventListener("mousedown", (e) => { if (mode === "edit" && boxAt(e) && boxAt(e) !== typingBox) e.preventDefault(); });
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  e.preventDefault();
+  const { L, h, p0, o, T0 } = drag, p = toStage(e);
+  if (!drag.moved && Math.hypot(p.x - p0.x, p.y - p0.y) < 2) return;
+  if (!drag.moved) { drag.moved = true; history.push(drag.before); }
+  const T = { ...T0 };
+  const rad = -T0.rotate_deg * Math.PI / 180;
+  const local = (q) => ({ x: (q.x - o.x) * Math.cos(rad) - (q.y - o.y) * Math.sin(rad), y: (q.x - o.x) * Math.sin(rad) + (q.y - o.y) * Math.cos(rad) });
+  if (h === "move") {
+    let x = drag.pos0.x_px + (p.x - p0.x), y = drag.pos0.y_px + (p.y - p0.y);
+    if (e.shiftKey) { if (Math.abs(p.x - p0.x) > Math.abs(p.y - p0.y)) y = drag.pos0.y_px; else x = drag.pos0.x_px; }
+    L.position.x_px = Math.round(x); L.position.y_px = Math.round(y);
+    L.position.x_pct = r2(x / W * 100); L.position.y_pct = r2(y / H * 100);
+  } else if (h === "rot") {
+    let a = T0.rotate_deg + (Math.atan2(p.y - o.y, p.x - o.x) - Math.atan2(p0.y - o.y, p0.x - o.x)) * 180 / Math.PI;
+    if (e.shiftKey) a = Math.round(a / 15) * 15;
+    T.rotate_deg = r2(a);
+  } else if (["nw", "ne", "sw", "se"].includes(h)) {
+    // corners resize the actual font size (keeps the type crisp), measured from the anchor point
+    const d0 = Math.hypot(p0.x - o.x, p0.y - o.y) || 1, d1 = Math.hypot(p.x - o.x, p.y - o.y);
+    L.font.size_px = Math.max(8, Math.round(drag.size0 * d1 / d0));
+  } else {
+    // side handles stretch; measured from the box centre so left/right/top/bottom all work
+    const r = drag.L, box = overlay.querySelector(`.layer[data-id="${r.id}"] .box`);
+    const c = drag.c || (drag.c = (() => { const b = box.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+      return { x: (b.left + b.width / 2 - w.left) / scale, y: (b.top + b.height / 2 - w.top) / scale }; })());
+    const loc = (q) => ({ x: (q.x - c.x) * Math.cos(rad) - (q.y - c.y) * Math.sin(rad), y: (q.x - c.x) * Math.sin(rad) + (q.y - c.y) * Math.cos(rad) });
+    const l0 = loc(p0), l1 = loc(p);
+    if (h === "e" || h === "w") T.scale_x = r2(Math.max(0.1, T0.scale_x * Math.abs(l1.x) / (Math.abs(l0.x) || 1)));
+    else T.scale_y = r2(Math.max(0.1, T0.scale_y * Math.abs(l1.y) / (Math.abs(l0.y) || 1)));
+  }
+  L.transform = T;
+  styleLayer(L); setDirty(true); renderInspector();
+}, { passive: false });
+function endDrag() { if (!drag) return; drag = null; document.body.style.cursor = ""; }
+addEventListener("pointerup", endDrag);
+addEventListener("pointercancel", endDrag);
+addEventListener("blur", endDrag);
+
+// double-click: type straight on the frame. Enter or click away = keep, Esc = cancel.
+overlay.addEventListener("dblclick", (e) => {
+  if (mode !== "edit") return;
+  const box = boxAt(e); if (!box || box === typingBox) return;
+  startTyping(box);
+});
+function startTyping(box) {
+  const txt = box.querySelector(".txt"), L = doc.layers.find((x) => x.id === box.parentElement.dataset.id);
+  TextFX.plain({ box, txt }, L.text);
+  typingBox = box; box.classList.add("typing");
+  txt.dataset.before = L.text;
+  txt.setAttribute("contenteditable", "true"); txt.setAttribute("spellcheck", "false");
+  txt.focus({ preventScroll: true }); wrap.scrollTop = wrap.scrollLeft = 0;
+  const r = document.createRange(); r.selectNodeContents(txt);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  status("Typing: Enter to keep, Esc to cancel", true);
+}
+function commitTyping(cancel) {
+  const box = typingBox; if (!box) return;
+  typingBox = null;
+  const txt = box.querySelector(".txt"), L = doc.layers.find((x) => x.id === box.parentElement.dataset.id);
+  const v = cancel ? txt.dataset.before : txt.textContent.replace(/\n/g, " ");
+  txt.removeAttribute("contenteditable"); box.classList.remove("typing");
+  getSelection().removeAllRanges();
+  if (v !== L.text) { snapshot(); L.text = v; setDirty(true); renderTextTrack(); renderInspector(); }
+  else status(dirty ? "Unsaved text changes" : "Ready", dirty);
+  styleLayer(L);
+}
+overlay.addEventListener("keydown", (e) => {
+  if (!typingBox) return;
+  if (e.key === "Enter") { e.preventDefault(); commitTyping(); }
+  else if (e.key === "Escape") { e.preventDefault(); commitTyping(true); }
+  e.stopPropagation();
+});
+overlay.addEventListener("focusout", (e) => { if (typingBox && e.target.closest(".box") === typingBox) commitTyping(); });
+
+// ---------- inspector ----------
+function renderInspector() {
+  $("layerList").innerHTML = doc.layers.map((L) =>
+    `<button data-id="${L.id}" class="${selected === L.id ? "selected" : ""}">${L.id} · ${L.text} <span class="hint">${tc(L.start_frame)}</span></button>`).join("");
+  const L = doc.layers.find((x) => x.id === selected);
+  if (!L) { $("inspector").innerHTML = `<div class="empty">No text selected</div>`; return; }
+  if (document.activeElement?.closest?.("#inspector")) return; // don't rebuild under the cursor
+  const T = tf(L);
+  const f = (label, key, val, type = "number", step = 1) =>
+    `<div class="field"><label>${label}</label><input data-k="${key}" type="${type}" step="${step}" value="${String(val).replace(/"/g, "&quot;")}"></div>`;
+  $("inspector").innerHTML = `
+    <div class="group" style="border:0;margin:0;padding:0"><h3>${L.id}</h3>
+      ${f("Text", "text", L.text, "text")}
+      ${f("Start (s)", "start_s", L.start_s, "number", 0.01)}
+      ${f("End (s)", "end_s", L.end_s, "number", 0.01)}
+      <div class="field"><label></label><span>${BEAT ? `<button data-act="snap">Snap to beats</button> ` : ""}<button data-act="go">Go to</button> <button data-act="delete" class="danger">Delete</button></span></div>
+    </div>
+    <div class="group"><h3>Position + size</h3>
+      ${f("X (px)", "x_px", L.position.x_px)}
+      ${f("Y (px)", "y_px", L.position.y_px)}
+      <div class="field"><label>Align</label><select data-k="align">${["left", "center", "right"].map((a) => `<option ${alignOf(L) === a ? "selected" : ""}>${a}</option>`).join("")}</select></div>
+      ${f("Font size", "size_px", L.font.size_px)}
+      ${f("Weight", "weight", L.font.weight, "number", 100)}
+      ${f("Tracking", "letter_spacing_px", L.letter_spacing_px || 0, "number", 0.5)}
+    </div>
+    <div class="group"><h3>Free transform</h3>
+      ${f("Rotate °", "rotate_deg", T.rotate_deg, "number", 0.5)}
+      ${f("Stretch X", "scale_x", T.scale_x, "number", 0.01)}
+      ${f("Stretch Y", "scale_y", T.scale_y, "number", 0.01)}
+      ${f("Skew °", "skew_x_deg", T.skew_x_deg, "number", 0.5)}
+      <div class="field"><label></label><span><button data-act="reset">Reset transform</button></span></div>
+    </div>
+    <div class="group"><h3>Font</h3>
+      <div class="field"><label>Font</label><select data-k="family">${FONTS.map((F) => `<option value="${F.family}" ${F.family === L.font.family ? "selected" : ""}>${F.label}</option>`).join("")}${fontOf(L.font.family) ? "" : `<option selected>${L.font.family}</option>`}</select></div>
+      <div class="field"><label>Style</label><select data-k="style"><option ${L.font.style !== "italic" ? "selected" : ""}>normal</option><option ${L.font.style === "italic" ? "selected" : ""}>italic</option></select></div>
+      <div class="hint">Weights for this font: ${(fontOf(L.font.family)?.w || []).join("–")}</div>
+    </div>
+    <div class="group"><h3>Look</h3>
+      ${L.stroke ? f("Outline", "stroke", L.stroke, "color") : f("Fill", "fill", /^#/.test(L.fill) ? L.fill : "#ffffff", "color")}
+      <div class="field"><label>Shadow</label><select data-k="shadow"><option ${L.shadow ? "selected" : ""}>on</option><option ${L.shadow ? "" : "selected"}>off</option></select></div>
+    </div>
+    ${animInspector(L)}
+    `;
+}
+function animInspector(L) {
+  TextFX.normalize(L);
+  const A = L.animation, pr = TextFX.PRESETS[A.in], P = TextFX.paramsOf(L);
+  const groups = {};
+  for (const [id, x] of Object.entries(TextFX.PRESETS)) (groups[x.group] = groups[x.group] || []).push([id, x]);
+  const opts = (sel) => Object.entries(groups).map(([g, list]) => `<optgroup label="${g}">${list.map(([id, x]) =>
+    `<option value="${id}" ${sel === id ? "selected" : ""}>${x.label}</option>`).join("")}</optgroup>`).join("");
+  const esc = (v) => String(v ?? "").replace(/"/g, "&quot;");
+  const fields = pr.params.map((d) => {
+    const v = P[d.k];
+    const input = d.type === "select"
+      ? `<select data-k="ap:${d.k}">${d.options.map((o) => `<option ${String(v) === String(o) ? "selected" : ""}>${o}</option>`).join("")}</select>`
+      : `<input data-k="ap:${d.k}" type="${d.type === "number" ? "number" : "text"}" step="${d.step || 1}" value="${esc(v)}">`;
+    return `<div class="field"><label>${d.label}</label>${input}</div>`;
+  }).join("");
+  const F = fontOf(L.font.family), fixedWeight = F && F.w[0] === F.w[1];
+  const out = A.out || { preset: "none", duration: 0.2 };
+  return `<div class="group"><h3>Animation in</h3>
+      <div class="field"><label>Preset</label><select data-k="anim">${opts(A.in)}</select></div>
+      ${pr.aliases ? `<div class="hint">Also called: ${pr.aliases.join(", ")}</div>` : ""}
+      ${A.in === "varMorph" && fixedWeight ? `<div class="hint" style="color:var(--note)">This font has one weight, so the morph won't show. Pick a variable font (Cormorant, Inter, Montserrat all weights, Playfair, Oswald…).</div>` : ""}
+      ${fields}
+      <div class="field"><label></label><span><button data-act="preview">▶︎ Play from 1 s before</button> <a href="gallery.html" target="_blank" style="color:var(--dim)">All presets ↗</a></span></div>
+    </div>
+    <div class="group"><h3>Animation out</h3>
+      <div class="field"><label>Exit</label><select data-k="out">
+        <option value="none" ${out.preset === "none" ? "selected" : ""}>None (hard cut)</option>
+        <option value="fade" ${out.preset === "fade" ? "selected" : ""}>Fade out</option>
+        <option value="reverse" ${out.preset === "reverse" ? "selected" : ""}>Same preset, backwards</option>
+        <optgroup label="Another preset, backwards">${Object.keys(TextFX.PRESETS).filter((id) => !["none", "fade", "karaoke"].includes(id)).map((id) =>
+          `<option value="${id}" ${out.preset === id ? "selected" : ""}>${TextFX.PRESETS[id].label}</option>`).join("")}</optgroup>
+      </select></div>
+      ${out.preset === "none" ? "" : `<div class="field"><label>Exit length (s)</label><input data-k="out_duration" type="number" step="0.05" value="${out.duration}"></div>`}
+    </div>`;
+}
+$("layerList").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const L = doc.layers.find((x) => x.id === b.dataset.id);
+  select(L.id); video.pause(); seekFrame(L.start_frame + 4);
+});
+$("inspector").addEventListener("change", (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  const L = doc.layers.find((x) => x.id === selected); snapshot();
+  let v = e.target.type === "number" ? parseFloat(e.target.value) : e.target.value;
+  if (e.target.type === "number" && isNaN(v)) v = null;
+  if (k === "text") L.text = v;
+  else if (k === "start_s" || k === "end_s") setTiming(L, k === "start_s" ? v : L.start_s, k === "end_s" ? v : L.end_s);
+  else if (k === "x_px") { L.position.x_px = v; L.position.x_pct = r2(v / W * 100); }
+  else if (k === "y_px") { L.position.y_px = v; L.position.y_pct = r2(v / H * 100); }
+  else if (k === "size_px" || k === "weight") L.font[k] = v;
+  else if (k === "letter_spacing_px") L.letter_spacing_px = v;
+  else if (k === "fill" || k === "stroke") L[k] = v;
+  else if (k === "align") { L.position.anchor = `${v} edge horizontally, vertical centre`; renderLayers(); }
+  else if (k === "shadow") L.shadow = v === "on" ? { color: "rgba(0,0,0,0.35)", blur: 18, dx: 0, dy: 3 } : null;
+  else if (k === "anim") {
+    const A = L.animation; A.in = v; A.params = {}; A.in_duration_s = null;
+    A.slam_scale_per_frame = v === "slam" ? [1.3, 0.9, 1.06, 1.0] : null;
+    A.in_duration_s = TextFX.paramsOf(L).duration ?? null;
+  }
+  else if (k.startsWith("ap:")) {
+    const A = L.animation, key = k.slice(3); A.params[key] = v;
+    if (key === "split") { delete A.params.duration; delete A.params.stagger; A.in_duration_s = null; }
+    A.in_duration_s = key === "duration" ? v : TextFX.paramsOf(L).duration ?? null;
+  }
+  else if (k === "out") L.animation.out = { preset: v, duration: L.animation.out?.duration ?? 0.2 };
+  else if (k === "out_duration") L.animation.out.duration = Math.max(0.04, v ?? 0.2);
+  else if (k === "family") {
+    const F = fontOf(v); L.font.family = v; L.font.file = F.file;
+    L.font.weight = Math.min(F.w[1], Math.max(F.w[0], L.font.weight));
+    loadFont(v).then(() => styleLayer(L));
+  }
+  else if (k === "style") L.font.style = v; else L.transform = { ...tf(L), [k]: v };
+  styleLayer(L); setDirty(true); renderTextTrack();
+  e.target.blur(); renderInspector();
+});
+$("inspector").addEventListener("click", (e) => {
+  const act = e.target.dataset.act; if (!act) return;
+  const L = doc.layers.find((x) => x.id === selected);
+  if (act === "go") { video.pause(); seekFrame(L.start_frame + 4); return; }
+  if (act === "preview") { video.currentTime = Math.max(0, L.start_s - 1); video.play(); return; }
+  snapshot();
+  if (act === "delete") {
+    if (!confirm(`Delete "${L.text}"?`)) { history.pop(); return; }
+    doc.layers = doc.layers.filter((x) => x !== L); select(null); renderLayers(); renderTextTrack(); setDirty(true); return;
+  }
+  if (act === "reset") delete L.transform;
+  if (act === "snap") { const sn = (x) => BEAT0 + Math.round((x - BEAT0) / BEAT) * BEAT; setTiming(L, sn(L.start_s), sn(L.end_s)); }
+  styleLayer(L); setDirty(true); renderTextTrack(); renderInspector();
+});
+function setTiming(L, s, e) {
+  s = Math.max(0, Math.min(DUR, s)); e = Math.max(s + 1 / FPS, Math.min(DUR, e));
+  L.start_s = Math.round(s * 1000) / 1000; L.end_s = Math.round(e * 1000) / 1000;
+  L.start_frame = Math.round(s * FPS); L.end_frame_exclusive = Math.round(e * FPS);
+  if (BEAT) { L.start_beat = r2((s - BEAT0) / BEAT); L.end_beat = r2((e - BEAT0) / BEAT); }
+}
+function addText() {
+  const f = curFrame(), id = "T" + String(1 + Math.max(0, ...doc.layers.map((L) => parseInt(L.id.slice(1)) || 0))).padStart(2, "0");
+  snapshot();
+  const L = {
+    id, text: "Your text", start_s: 0, end_s: 0,
+    position: { x_pct: 50, y_pct: 50, x_px: Math.round(W / 2), y_px: Math.round(H / 2), anchor: "center edge horizontally, vertical centre" },
+    font: { family: "Montserrat Var", file: "fonts/Montserrat[wght].ttf", weight: 800, style: "normal", size_px: Math.round(H * 0.09) },
+    fill: "#ffffff", stroke: null, stroke_width_px: null, shadow: { color: "rgba(0,0,0,0.35)", blur: 18, dx: 0, dy: 3 },
+    animation: { in: "maskSlideUp", params: {}, out: { preset: "fade", duration: 0.2 } },
+  };
+  setTiming(L, f / FPS, Math.min(DUR, f / FPS + 2));
+  TextFX.normalize(L); doc.layers.push(L);
+  loadFont(L.font.family).then(() => styleLayer(L));
+  renderLayers(); setMode("edit"); select(id); setDirty(true);
+  status("New text added: drag it, or double-click to type", true);
+}
+$("addText").onclick = () => { video.pause(); addText(); };
+function undo() {
+  if (!history.length) return;
+  doc.layers = JSON.parse(history.pop());
+  renderLayers(); renderTextTrack(); renderInspector(); setDirty(true);
+}
+async function saveText() {
+  if (!dirty) { status("No text changes to save"); return; }
+  const r = await postJSON(api("text_layers"), doc);
+  if (r.ok) { setDirty(false); status("Text saved ✓"); } else status("Save failed", true);
+}
+$("save").onclick = saveText;
+$("undo").onclick = undo;
+addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ---------- notes ----------
+function updateCompose() {
+  const s = shotAt((composeFrame + 0.5) / FPS);
+  $("composeAt").textContent = `@ ${tc(composeFrame)}  (frame ${composeFrame}${s ? " · " + s.name : ""})`;
+  $("composePin").textContent = pendingPin ? `📍 pinned ${Math.round(pendingPin.x / W * 100)}%, ${Math.round(pendingPin.y / H * 100)}%` : "";
+}
+$("noteText").addEventListener("focus", () => { video.pause(); composeFrame = curFrame(); updateCompose(); });
+stage.addEventListener("click", (e) => {
+  if (mode !== "review" || e.target.closest(".pin")) return;
+  if (!video.paused) { video.pause(); return; }
+  pendingPin = toStage(e); composeFrame = curFrame(); updateCompose(); $("noteText").focus();
+});
+$("clearPin").onclick = () => { pendingPin = null; updateCompose(); };
+$("addNote").onclick = addNote;
+async function addNote() {
+  const text = $("noteText").value.trim(); if (!text) return;
+  const f = composeFrame, s = shotAt((f + 0.5) / FPS), author = $("author").value.trim() || "Reviewer";
+  localStorage.setItem("vrp-author", $("author").value.trim());
+  const onScreen = doc.layers.filter((L) => f >= L.start_frame && f < L.end_frame_exclusive).map((L) => L.id);
+  notes.push({
+    id: "n" + Date.now().toString(36), frame: f, time_s: r2(f / FPS), timecode: tc(f),
+    shot: s?.name || null, text_layers_on_screen: onScreen,
+    pin: pendingPin ? { x_pct: r2(pendingPin.x / W * 100), y_pct: r2(pendingPin.y / H * 100) } : null,
+    text, author, created: new Date().toISOString(), resolved: false, reply: null,
+  });
+  notes.sort((a, b) => a.frame - b.frame);
+  $("noteText").value = ""; pendingPin = null; updateCompose();
+  await saveNotes(); renderNotes();
+}
+async function saveNotes() {
+  const r = await postJSON(api("notes"), notes);
+  if (!r.ok) status("Note save failed", true); else status(`Notes saved (${notes.length})`);
+}
+function renderNotes() {
+  const open = notes.filter((n) => !n.resolved).length;
+  $("noteCount").textContent = notes.length ? `(${open} open)` : "";
+  $("noteList").innerHTML = notes.length ? notes.map((n, i) => `
+    <div class="note ${n.resolved ? "resolved" : ""}" data-note="${n.id}">
+      <div class="meta"><b>${tc(n.frame)}</b> f${n.frame}${n.pin ? " · 📍" + (i + 1) : ""} · <span class="who"></span>
+        <span class="actions">
+          <button data-act="resolve">${n.resolved ? "Reopen" : "Resolve"}</button>
+          <button data-act="edit">Edit</button>
+          <button data-act="remove">Remove</button>
+        </span></div>
+      <div class="body"></div>
+      ${n.reply ? `<div class="hint">Reply: <span class="reply"></span></div>` : ""}
+    </div>`).join("") : `<div class="empty">No notes yet. Pause anywhere and type.</div>`;
+  // fill text safely
+  $("noteList").querySelectorAll(".note").forEach((el) => {
+    const n = notes.find((x) => x.id === el.dataset.note);
+    el.querySelector(".body").textContent = n.text;
+    el.querySelector(".who").textContent = n.author || "";
+    if (n.reply) el.querySelector(".reply").textContent = n.reply;
+  });
+  renderNoteTrack();
+}
+$("noteList").addEventListener("click", async (e) => {
+  const el = e.target.closest(".note"); if (!el) return;
+  const n = notes.find((x) => x.id === el.dataset.note), act = e.target.dataset.act;
+  if (act === "resolve") { n.resolved = !n.resolved; await saveNotes(); renderNotes(); return; }
+  if (act === "edit") { const v = prompt("Edit note", n.text); if (v != null && v.trim()) { n.text = v.trim(); await saveNotes(); renderNotes(); } return; }
+  if (act === "remove") { if (confirm("Remove this note?")) { notes = notes.filter((x) => x !== n); await saveNotes(); renderNotes(); } return; }
+  video.pause(); seekFrame(n.frame);
+});
+function notesAsText() {
+  const lines = [`Review notes: ${project.title || PROJECT} (${W}x${H}, ${FPS} fps, ${DUR.toFixed(2)} s)`, ""];
+  notes.forEach((n, i) => {
+    const where = n.pin ? `, pin at ${n.pin.x_pct}% across / ${n.pin.y_pct}% down` : "";
+    const on = n.text_layers_on_screen?.length ? `, text on screen: ${n.text_layers_on_screen.map((id) => `${id} "${doc.layers.find((L) => L.id === id)?.text ?? ""}"`).join(", ")}` : "";
+    lines.push(`${i + 1}. [${tc(n.frame)} | frame ${n.frame} | ${(n.frame / FPS).toFixed(2)} s${where}${on}]${n.resolved ? " (resolved)" : ""}`);
+    lines.push(`   ${n.author ? n.author + ": " : ""}${n.text}`);
+    if (n.reply) lines.push(`   Reply: ${n.reply}`);
+  });
+  return lines.join("\n");
+}
+$("copyNotes").onclick = async () => {
+  try { await navigator.clipboard.writeText(notesAsText()); status(`Copied ${notes.length} notes ✓`); }
+  catch { prompt("Copy your notes:", notesAsText()); }
+};
+$("downloadNotes").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(notes, null, 1)], { type: "application/json" }));
+  a.download = `${PROJECT}-notes.json`; a.click();
+};
+function focusNote(id) { setTab("notes"); $("noteList").querySelector(`[data-note="${id}"]`)?.scrollIntoView({ block: "nearest" }); }
+let lastPinKey = "";
+function renderPins(f) {
+  // show pins for notes within ±6 frames of the playhead, plus the pending pin
+  const show = notes.map((n, i) => ({ n, i })).filter(({ n }) => n.pin && Math.abs(n.frame - f) <= 6);
+  const key = show.map(({ n }) => n.id).join() + "|" + (pendingPin ? pendingPin.x + "," + pendingPin.y : "");
+  if (key === lastPinKey) return; lastPinKey = key;
+  $("pins").innerHTML = show.map(({ n, i }) => `<div class="pin" data-note="${n.id}" style="left:${n.pin.x_pct}%;top:${n.pin.y_pct}%">${i + 1}</div>`).join("")
+    + (pendingPin ? `<div class="pin pending" style="left:${pendingPin.x}px;top:${pendingPin.y}px">+</div>` : "");
+}
+$("pins").addEventListener("click", (e) => { const p = e.target.closest(".pin[data-note]"); if (p) focusNote(p.dataset.note); });
+
+// ---------- modes + tabs ----------
+function setMode(m) {
+  mode = m; document.body.classList.toggle("edit", m === "edit");
+  $("modeReview").classList.toggle("on", m === "review"); $("modeEdit").classList.toggle("on", m === "edit");
+  if (m === "edit") { video.pause(); setTab("text"); }
+  else { select(null); setTab("notes"); }
+}
+function setTab(t) {
+  $("tabNotes").classList.toggle("on", t === "notes"); $("tabText").classList.toggle("on", t === "text");
+  $("paneNotes").classList.toggle("on", t === "notes"); $("paneText").classList.toggle("on", t === "text");
+}
+$("modeReview").onclick = () => setMode("review");
+$("modeEdit").onclick = () => setMode("edit");
+$("tabNotes").onclick = () => setTab("notes");
+$("tabText").onclick = () => setTab("text");
+
+// ---------- projects ----------
+$("project").onchange = (e) => {
+  if (dirty && !confirm("You have unsaved text changes. Switch anyway?")) { e.target.value = PROJECT; return; }
+  dirty = false; location.search = "?p=" + encodeURIComponent(e.target.value);
+};
+async function importVideo(file) {
+  if (!file) return;
+  if (!/\.(mp4|m4v|mov|webm)$/i.test(file.name)) { alert("Please use an .mp4, .mov, .m4v or .webm video."); return; }
+  if (dirty && !confirm("You have unsaved text changes. Import anyway?")) return;
+  $("busy").classList.add("on"); $("busyText").textContent = `Importing ${file.name}…`;
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", `/api/projects/new?filename=${encodeURIComponent(file.name)}`);
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) $("busyText").textContent = `Importing ${file.name}… ${Math.round(e.loaded / e.total * 100)}%`; };
+  xhr.onload = () => {
+    $("busy").classList.remove("on");
+    const r = JSON.parse(xhr.responseText || "{}");
+    if (xhr.status !== 200) { alert(r.error || "Import failed"); return; }
+    dirty = false; location.search = "?p=" + encodeURIComponent(r.name) + "&new=1";
+  };
+  xhr.onerror = () => { $("busy").classList.remove("on"); alert("Import failed: is the player window (server) still running?"); };
+  xhr.send(file);
+}
+$("newProject").onclick = () => $("fileIn").click();
+$("fileIn").onchange = (e) => importVideo(e.target.files[0]);
+let dragDepth = 0;
+addEventListener("dragenter", (e) => { if ([...e.dataTransfer.types].includes("Files")) { dragDepth++; $("drop").classList.add("on"); } });
+addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("drop").classList.remove("on"); } });
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; $("drop").classList.remove("on"); importVideo(e.dataTransfer.files[0]); });
+
+$("settingsBtn").onclick = () => {
+  if (!PROJECT) return;
+  $("setTitle").value = project.title || ""; $("setFps").value = String(project.fps || 30);
+  $("setBpm").value = project.bpm || ""; $("setBeat0").value = project.beat0_s || "";
+  $("settings").showModal();
+};
+$("setCancel").onclick = () => $("settings").close();
+$("setSave").onclick = async () => {
+  project.title = $("setTitle").value.trim() || project.title;
+  project.fps = Number($("setFps").value);
+  project.bpm = $("setBpm").value ? Number($("setBpm").value) : null;
+  project.beat0_s = $("setBeat0").value ? Number($("setBeat0").value) : 0;
+  await postJSON(api("project"), project);
+  $("settings").close();
+  if (dirty) await saveText();
+  location.reload();
+};
+
+// New projects: measure the real frame rate by playing a moment silently and timing the decoded frames.
+async function detectFps() {
+  if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) return null;
+  const times = [], wasMuted = video.muted; video.muted = true;
+  await new Promise((done) => {
+    const step = (_, meta) => { times.push(meta.mediaTime); if (times.length < 25) video.requestVideoFrameCallback(step); else done(); };
+    video.requestVideoFrameCallback(step); video.play().catch(done); setTimeout(done, 4000);
+  });
+  video.pause(); video.currentTime = 0; video.muted = wasMuted;
+  const d = times.slice(1).map((t, i) => t - times[i]).filter((x) => x > 0.001).sort((a, b) => a - b);
+  if (d.length < 5) return null;
+  const fps = 1 / d[Math.floor(d.length / 2)];
+  return [23.976, 24, 25, 29.97, 30, 50, 59.94, 60].reduce((a, b) => (Math.abs(b - fps) < Math.abs(a - fps) ? b : a));
+}
+load().then(async () => {
+  if (PROJECT && (new URLSearchParams(location.search).get("new") || project.fps_auto)) {
+    const fps = await detectFps(), changed = fps && fps !== project.fps;
+    if (fps) project.fps = fps;
+    project.fps_auto = false; await postJSON(api("project"), project); // measure once per project
+    if (changed) { location.replace("?p=" + encodeURIComponent(PROJECT)); return; }
+    window.history.replaceState(null, "", "?p=" + encodeURIComponent(PROJECT)); // (plain `history` is the undo stack here)
+    status(fps ? `New project ready (${fps} fps detected)` : "New project. Check Settings: set the frame rate to match your video.", !fps);
+  }
+}).catch((err) => { console.error(err); status("Load failed: " + err.message, true); });
+</script>
+</body>
+</html>

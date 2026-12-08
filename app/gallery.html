@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text Animation Presets · CH Review Player</title>
+<style>
+@font-face { font-family: "Cormorant"; src: url("../fonts/Cormorant[wght].ttf") format("truetype"); font-weight: 300 700; }
+@font-face { font-family: "InterVar"; src: url("../fonts/Inter[opsz,wght].ttf") format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "Montserrat"; src: url("../fonts/Montserrat-ExtraBold.ttf") format("truetype"); font-weight: 800; }
+@font-face { font-family: "Montserrat Var"; src: url("../fonts/Montserrat[wght].ttf") format("truetype"); font-weight: 100 900; }
+@font-face { font-family: "Playfair Display"; src: url("../fonts/PlayfairDisplay[wght].ttf") format("truetype"); font-weight: 400 900; }
+:root { --bg: #121214; --panel: #1b1b1f; --panel2: #24242a; --line: #33333b; --text: #ececf1; --dim: #9a9aa6; --accent: #6c5ce7; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; }
+button, input, select { font: inherit; color: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+header h1 { font-size: 14px; margin: 0 10px 0 0; }
+#scrub { flex: 1; min-width: 200px; accent-color: var(--accent); }
+.tc { font: 600 13px ui-monospace, Menlo, monospace; min-width: 70px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; padding: 16px; }
+.cell { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cell .stage { position: relative; aspect-ratio: 16 / 7; background: #241f3a; overflow: hidden; }
+.cell .bg { position: absolute; inset: -4%; background: radial-gradient(circle at 30% 40%, #5b4bd1, #2a2350 60%, #141126); }
+.cell .flash { position: absolute; inset: 0; background: #fff; opacity: 0; }
+.cell .layer { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.cell .box { position: absolute; left: 0; top: 0; white-space: pre; line-height: 1; color: #fff; font-synthesis: style;
+  text-shadow: 0 3px 16px rgba(0,0,0,.35); }
+.cell .meta { padding: 8px 12px; }
+.cell .meta b { font-size: 13px; }
+.cell .meta code { color: #ffb020; font-size: 12px; }
+.cell .meta .aka { color: var(--dim); font-size: 11px; margin-top: 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Text animation presets</h1>
+  <button id="play" class="on">❚❚</button>
+  <input id="scrub" type="range" min="0" max="3.2" step="0.001" value="0">
+  <span class="tc" id="tc">0.00s</span>
+  <input id="sample" value="Make it move." size="22" title="Sample text">
+  <select id="font">
+    <option value="Cormorant|500|italic">Cormorant italic</option>
+    <option value="Cormorant|700|normal">Cormorant bold</option>
+    <option value="InterVar|600|normal">Inter</option>
+    <option value="Montserrat Var|800|normal">Montserrat</option>
+    <option value="Playfair Display|700|normal">Playfair</option>
+  </select>
+  <a href="./" style="color:var(--dim)">← back to the player</a>
+</header>
+<div class="grid" id="grid"></div>
+<script src="textfx.js"></script>
+<script>
+const T0 = 0.3, T1 = 3.0, LOOP = 3.2, FPS = 24;
+const ids = Object.keys(TextFX.PRESETS).filter((id) => id !== "none");
+const cells = ids.map((id) => {
+  const pr = TextFX.PRESETS[id], c = document.createElement("div"); c.className = "cell";
+  c.innerHTML = `<div class="stage"><div class="bg"></div><div class="flash"></div><div class="layer"><div class="box"><span class="txt"></span></div></div></div>
+    <div class="meta"><b>${pr.label}</b> &nbsp;<code>${id}</code><div class="aka">${(pr.aliases || []).join(" · ")}</div></div>`;
+  document.getElementById("grid").appendChild(c);
+  const box = c.querySelector(".box");
+  return { id, c, el: { box, txt: c.querySelector(".txt") }, bg: c.querySelector(".bg"), flash: c.querySelector(".flash"), stage: c.querySelector(".stage") };
+});
+let t = 0, playing = true, last = performance.now();
+function layerFor(id) {
+  const [family, weight, style] = document.getElementById("font").value.split("|");
+  return { id, text: document.getElementById("sample").value || "Make it move.", start_s: T0, end_s: T1,
+    font: { family, weight: +weight, style, size_px: 64 }, letter_spacing_px: 0,
+    animation: { in: id, params: id === "slam" ? { flash: "on" } : {}, out: { preset: "none" } } };
+}
+function frame(now) {
+  if (playing) { t = (t + (now - last) / 1000) % LOOP; document.getElementById("scrub").value = t; }
+  last = now;
+  document.getElementById("tc").textContent = t.toFixed(2) + "s";
+  for (const C of cells) {
+    const L = layerFor(C.id), stageW = C.stage.clientWidth, k = stageW / 900; // cells are a scaled 900px-wide frame
+    Object.assign(C.el.box.style, { fontFamily: `"${L.font.family}"`, fontWeight: L.font.weight, fontStyle: L.font.style, fontSize: L.font.size_px * k + "px" });
+    L.font.size_px = 64; // engine maths in layer px
+    const on = t >= T0 && t < T1;
+    const r = on ? TextFX.render(L, C.el, t, { fps: FPS }) : { op: 0, dx: 0, dy: 0, sx: 1, sy: 1 };
+    C.el.box.style.opacity = r.op;
+    C.el.box.style.transform = `translate(-50%, -50%) translate(${r.dx * k}px, ${r.dy * k}px) scale(${r.sx}, ${r.sy})`;
+    C.flash.style.opacity = r.flash ? 1 : 0;
+    C.bg.style.transform = r.shake ? `translate(${r.shake.x * k}px, ${r.shake.y * k}px)` : "";
+  }
+  requestAnimationFrame(frame);
+}
+document.getElementById("play").onclick = (e) => { playing = !playing; e.target.textContent = playing ? "❚❚" : "▶︎"; e.target.classList.toggle("on", playing); };
+document.getElementById("scrub").oninput = (e) => { playing = false; t = +e.target.value; document.getElementById("play").textContent = "▶︎"; document.getElementById("play").classList.remove("on"); };
+addEventListener("keydown", (e) => { if (e.key === " " && e.target.tagName !== "INPUT") { e.preventDefault(); document.getElementById("play").click(); } });
+document.fonts.ready.then(() => requestAnimationFrame(frame));
+</script>
+</body>
+</html>

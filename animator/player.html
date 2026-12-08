@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>logo-motion player</title>
+<!-- Preview / render page for logo-motion.js.
+     ?style=trace|prism|assemble  &logo=../examples/sample-logo.svg  &tag=your%20tagline  &w=1920&h=1080  &bg=%23000
+     ?t=<seconds> freezes one frame (render contract). Without ?t it plays and loops; space = pause, click = scrub.
+     scripts/animate.mjs writes a self-contained copy of this page with the logo inlined (window.LOGO_SVG). -->
+<style>
+  @font-face { font-family: Montserrat; font-weight: 700; src: url(fonts/montserrat-700.woff2) format('woff2'); }
+  html, body { margin: 0; background: #111; overflow: hidden; }
+  #stage { transform-origin: 0 0; }
+  #hud { position: fixed; left: 8px; bottom: 8px; font: 12px/1.3 monospace; color: #9aa; background: #000a; padding: 4px 8px; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud"></div>
+<script src="logo-motion.js"></script>
+<script>
+(async () => {
+  const q = new URLSearchParams(location.search);
+  const W = +(q.get('w') || 1920), H = +(q.get('h') || 1080);
+  let svgText = window.LOGO_SVG;
+  if (!svgText) {
+    const xhr = new XMLHttpRequest(); xhr.open('GET', q.get('logo') || '../examples/sample-logo.svg', false);
+    try { xhr.send(); svgText = xhr.responseText; } catch (e) { document.body.textContent = 'Could not load logo: ' + e; return; }
+  }
+  const opts = Object.assign({ W, H }, window.LOGO_OPTS || {});
+  if (q.get('tag') !== null) opts.tagline = q.get('tag');
+  if (q.get('bg')) opts.bg = q.get('bg');
+  if (q.get('size')) opts.size = +q.get('size');
+  const style = q.get('style') || (window.LOGO_OPTS && window.LOGO_OPTS.style) || 'trace';
+  await document.fonts.load('700 40px Montserrat').catch(() => {});
+  const stage = document.getElementById('stage'), hud = document.getElementById('hud');
+  const anim = await LogoMotion.create(style, stage, svgText, opts);
+  window.__kinetic = { tl: { duration: anim.duration }, seek: (t) => anim.seek(t) };
+  if (q.has('t') || q.has('clean')) {
+    hud.remove();
+    if (q.has('t')) anim.seek(parseFloat(q.get('t')));
+    document.title = 'ready';
+    return;
+  }
+  const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `scale(${s})`; };
+  fit(); addEventListener('resize', fit);
+  let t0 = performance.now(), paused = false, tp = 0;
+  addEventListener('keydown', (e) => { if (e.code === 'Space') { paused = !paused; t0 = performance.now() - tp * 1000; } });
+  addEventListener('click', (e) => { tp = (e.clientX / innerWidth) * anim.duration; t0 = performance.now() - tp * 1000; anim.seek(tp); });
+  const loop = (now) => {
+    if (!paused) { tp = ((now - t0) / 1000) % anim.duration; anim.seek(tp); }
+    hud.textContent = `${style}  ${tp.toFixed(2)} / ${anim.duration.toFixed(2)} s   space = pause · click = scrub`;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  document.title = 'ready';
+})();
+</script>
+</body>
+</html>
